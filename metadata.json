@@ -1,0 +1,6 @@
+{
+  "name": "Trolley & Pallet Packing Optimizer 3D",
+  "description": "3D trolley packing optimizer and logistics analytics application for manufacturing and dispatch facilities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

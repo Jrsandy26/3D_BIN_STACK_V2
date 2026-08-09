@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "dev",
+      "problemMatcher": [],
+      "label": "npm: dev (Start Dev Server)",
+      "detail": "Starts Vite and Express development server on http://localhost:3000",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "isBackground": true
+    },
+    {
+      "type": "npm",
+      "script": "build",
+      "problemMatcher": ["$tsc"],
+      "label": "npm: build (Production Bundle)",
+      "detail": "Compiles React client to dist/ and bundles server.ts via esbuild to dist/server.cjs",
+      "group": "build"
+    },
+    {
+      "type": "npm",
+      "script": "lint",
+      "problemMatcher": ["$tsc"],
+      "label": "npm: lint (TypeScript Typecheck)",
+      "detail": "Runs tsc --noEmit to validate types and syntax"
+    },
+    {
+      "type": "npm",
+      "script": "test:perf",
+      "problemMatcher": [],
+      "label": "npm: test:perf (Run Benchmarks)",
+      "detail": "Runs 100k iteration algorithm benchmark and API latency tests"
+    }
+  ]
+}
