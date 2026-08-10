@@ -1138,43 +1138,19 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
+    const readFile = async () => {
       try {
-        const dataUrl = evt.target?.result as string;
-        const fileBase64 = dataUrl.split(",")[1];
+        const arrayBuffer = await file.arrayBuffer();
+        const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: "array" });
+        const wsname = wb.SheetNames[0];
 
-        // 1. Call server-side validation API
-        const response = await fetch("/api/validate-excel", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            fileBase64,
-            fileName: file.name,
-          }),
-        });
-
-        const validationResult = await response.json();
-
-        if (!response.ok || !validationResult.valid) {
-          // Clear state on failure
-          setUploadedRows([]);
-          setLogisticsInputItems([]);
-          setFileValidationError({
-            code: "VALIDATION_FAILED",
-            message: validationResult.error || "Server validation failed: Invalid Excel file."
-          });
-          return;
+        if (!wsname) {
+          throw new Error("The selected Excel file contains no readable worksheets.");
         }
 
-        const bstr = atob(fileBase64);
-        const wb = XLSX.read(bstr, { type: "binary" });
-        const wsname = wb.SheetNames[0];
         const ws = wb.Sheets[wsname];
         const data = XLSX.utils.sheet_to_json(ws);
-        
+
         if (data.length > 0) {
           processExcelRows(data, colorStrategy);
         } else {
@@ -1195,7 +1171,8 @@ export default function App() {
         });
       }
     };
-    reader.readAsDataURL(file);
+
+    void readFile();
   };
 
   const handleLoadDemoData = () => {

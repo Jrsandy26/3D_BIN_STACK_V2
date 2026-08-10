@@ -178,96 +178,82 @@ export default function ExcelManager({
   };
 
   // Process uploaded Excel / CSV file
-  const processUploadedFile = (file: File) => {
+  const processUploadedFile = async (file: File) => {
     setIsUploading(true);
-    setTimeout(() => {
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const dataUrl = e.target?.result as string;
-          const fileBase64 = dataUrl.split(",")[1];
+    setTimeout(async () => {
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: "array" });
+        const firstSheetName = workbook.SheetNames[0];
 
-          // 1. Call server-side validation API
-          const response = await fetch("/api/validate-excel", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              fileBase64,
-              fileName: file.name,
-            }),
-          });
+        if (!firstSheetName) {
+          throw new Error("The selected Excel file contains no readable worksheets.");
+        }
 
-          const validationResult = await response.json();
+        const worksheet = workbook.Sheets[firstSheetName];
+        const jsonData = XLSX.utils.sheet_to_json(worksheet) as any[];
 
-          if (!response.ok || !validationResult.valid) {
-            // Server-side validation failed! Clear dashboard UI state immediately.
-            onRowsUpdated([], colorStrategy);
-            if (onValidationError) {
-              onValidationError({
-                code: "VALIDATION_FAILED",
-                message: validationResult.error || "Server validation failed: Invalid Excel file."
-              });
-            } else {
-              showToast(validationResult.error || "Server validation failed: Invalid Excel file.");
-            }
-            return;
-          }
-
-          // 2. Since server-side validation passed, read the content and update rows
-          const bstr = atob(fileBase64);
-          const workbook = XLSX.read(bstr, { type: "binary" });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const jsonData = XLSX.utils.sheet_to_json(worksheet) as any[];
-
-          if (jsonData && jsonData.length > 0) {
-            const success = onRowsUpdated(jsonData, colorStrategy);
-            if (success === false) {
-              onRowsUpdated([], colorStrategy); // Clear dashboard UI state immediately if processing failed
-              if (onValidationError) {
-                onValidationError({
-                  code: "MISSING_COLUMNS",
-                  message: "Uploaded file contains no valid rows (missing 'PART NO' column)."
-                });
-              } else {
-                showToast("Uploaded file contains no valid rows (missing PART NO).");
-              }
-            } else {
-              showToast(`Loaded parts from input file! Calculations auto-computed.`);
-            }
-          } else {
-            onRowsUpdated([], colorStrategy); // Clear dashboard UI state immediately if empty
-            if (onValidationError) {
-              onValidationError({
-                code: "EMPTY_FILE",
-                message: "Uploaded file contains no rows."
-              });
-            } else {
-              showToast("Uploaded file contains no rows.");
-            }
-          }
-        } catch (err) {
-          console.error("File parse/validation error:", err);
-          onRowsUpdated([], colorStrategy); // Clear dashboard UI state immediately on any error
+        if (!jsonData || jsonData.length === 0) {
+          onRowsUpdated([], colorStrategy);
           if (onValidationError) {
             onValidationError({
-              code: "PARSE_ERROR",
-              message: "Error parsing or validating file. Ensure it is a valid .xlsx or .xls file."
+              code: "EMPTY_FILE",
+              message: "Uploaded file contains no rows."
             });
           } else {
-            showToast("Error parsing or validating file. Ensure it is a valid .xlsx or .xls file.");
+            showToast("Uploaded file contains no rows.");
           }
-        } finally {
-          setIsUploading(false);
+          return;
         }
-      };
-      reader.onerror = () => {
-        onRowsUpdated([], colorStrategy); // Clear dashboard UI state immediately on reader error
+
+        const hasPartNo = jsonData.some((row: any) =>
+          Object.keys(row).some((key) => {
+            const normalized = key.toUpperCase().replace(/[\s_./-]+/g, "");
+            return normalized.includes("PARTNO");
+          })
+        );
+
+        if (!hasPartNo) {
+          onRowsUpdated([], colorStrategy);
+          if (onValidationError) {
+            onValidationError({
+              code: "MISSING_COLUMNS",
+              message: "Uploaded file contains no valid rows (missing 'PART NO' column)."
+            });
+          } else {
+            showToast("Uploaded file contains no valid rows (missing PART NO).");
+          }
+          return;
+        }
+
+        const success = onRowsUpdated(jsonData, colorStrategy);
+        if (success === false) {
+          onRowsUpdated([], colorStrategy);
+          if (onValidationError) {
+            onValidationError({
+              code: "MISSING_COLUMNS",
+              message: "Uploaded file contains no valid rows (missing 'PART NO' column)."
+            });
+          } else {
+            showToast("Uploaded file contains no valid rows (missing PART NO).");
+          }
+        } else {
+          showToast(`Loaded parts from input file! Calculations auto-computed.`);
+        }
+      } catch (err) {
+        console.error("File parse/validation error:", err);
+        onRowsUpdated([], colorStrategy);
+        if (onValidationError) {
+          onValidationError({
+            code: "PARSE_ERROR",
+            message: "Error parsing or validating file. Ensure it is a valid .xlsx or .xls file."
+          });
+        } else {
+          showToast("Error parsing or validating file. Ensure it is a valid .xlsx or .xls file.");
+        }
+      } finally {
         setIsUploading(false);
-      };
-      reader.readAsDataURL(file);
+      }
     }, 2000);
   };
 

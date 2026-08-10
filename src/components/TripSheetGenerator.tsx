@@ -192,44 +192,17 @@ export default function TripSheetGenerator({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
+
+    const readFile = async () => {
       try {
-        const dataUrl = evt.target?.result as string;
-        const fileBase64 = dataUrl.split(",")[1];
+        const arrayBuffer = await file.arrayBuffer();
+        const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: "array" });
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
 
-        // 1. Call server-side validation API
-        const response = await fetch("/api/validate-excel", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            fileBase64,
-            fileName: file.name,
-          }),
-        });
-
-        const validationResult = await response.json();
-
-        if (!response.ok || !validationResult.valid) {
-          // Server-side validation failed! Clear state immediately.
-          setParts([]);
-          if (onValidationError) {
-            onValidationError({
-              code: "VALIDATION_FAILED",
-              message: validationResult.error || "Server validation failed: Invalid Excel file."
-            });
-          } else {
-            alert(validationResult.error || "Server validation failed: Invalid Excel file.");
-          }
-          return;
+        if (!worksheet) {
+          throw new Error("The selected Excel file contains no readable worksheets.");
         }
 
-        // 2. Read valid file content
-        const bstr = atob(fileBase64);
-        const workbook = XLSX.read(bstr, { type: "binary" });
-        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
         const jsonData = XLSX.utils.sheet_to_json(worksheet) as any[];
         
         if (jsonData && jsonData.length > 0) {
@@ -278,7 +251,8 @@ export default function TripSheetGenerator({
         }
       }
     };
-    reader.readAsDataURL(file);
+
+    void readFile();
     e.target.value = "";
   };
 
